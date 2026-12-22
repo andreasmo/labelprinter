@@ -37,13 +37,15 @@ export function PacSettingsForm(props: { settings: PacSettings; readonly: boolea
   const setSeg = (i: number, k: number, patch: Partial<PacSegmentDef>) => setCat(i, { segments: draft.categories[i].segments.map((s, j) => (j === k ? { ...s, ...patch } : s)) });
 
   // Alle Schlüssel, für die sich Spaltennamen pflegen lassen
+  // (Standardkategorien gemeinsam, eigene je Kategorie), dazu alle bereits gepflegten
   const labels = new Map<string, Set<string>>();
-  for (const c of [...STANDARD_CATEGORIES, ...draft.categories])
-    for (const s of c.segments) {
-      if (!s.key) continue;
-      if (!labels.has(s.key)) labels.set(s.key, new Set());
-      if (s.label) labels.get(s.key)!.add(s.label);
-    }
+  const addLabel = (key: string, label: string) => {
+    if (!labels.has(key)) labels.set(key, new Set());
+    if (label) labels.get(key)!.add(label);
+  };
+  for (const c of STANDARD_CATEGORIES) for (const s of c.segments) addLabel(s.key, s.label);
+  for (const c of draft.categories) for (const s of c.segments) if (s.key && c.key.length > 1) addLabel(`${c.key}/${s.key}`, s.label);
+  for (const [k, v] of Object.entries(names)) if (v || labels.has(k)) addLabel(k, "");
 
   async function save() {
     try {

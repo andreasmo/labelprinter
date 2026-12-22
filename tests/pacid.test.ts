@@ -16,11 +16,11 @@ test("Beispiel aus der Spezifikation, Spalten per Konvention", () => {
 
 test("Konvention: Schlüssel vor Spaltennamen, Schreibweise egal, eigene Namen", () => {
   const s = settings();
-  expect(autoColumn("240", "Produktnummer", ["Artikel", "PAC-240"], s)).toBe("PAC-240");
-  expect(autoColumn("240", "Produktnummer", ["artikel nr."], s)).toBe("artikel nr.");
-  expect(autoColumn("240", "Produktnummer", ["Rohstoff"], s)).toBeNull();
+  expect(autoColumn("-MS", "240", "Produktnummer", ["Artikel", "PAC-240"], s)).toBe("PAC-240");
+  expect(autoColumn("-MS", "240", "Produktnummer", ["artikel nr."], s)).toBe("artikel nr.");
+  expect(autoColumn("-MS", "240", "Produktnummer", ["Rohstoff"], s)).toBeNull();
   s.columnNames["240"] = ["Rohstoff"];
-  expect(autoColumn("240", "Produktnummer", ["Rohstoff"], s)).toBe("Rohstoff");
+  expect(autoColumn("-MS", "240", "Produktnummer", ["Rohstoff"], s)).toBe("Rohstoff");
 });
 
 test("Explizite Zuordnung, fester Text, Weglassen und Zusatzsegment", () => {
@@ -96,4 +96,26 @@ test("Skalieren und Drehen", () => {
   expect(scaleRotate(src, 1, 90)).toEqual({ w: 1, h: 2, data: Uint8Array.from([1, 0]) });
   expect([...scaleRotate(src, 1, 180).data]).toEqual([0, 1]);
   expect([...scaleRotate(src, 1, 270).data]).toEqual([0, 1]);
+});
+
+test("Spaltennamen je Kategorie haben Vorrang", () => {
+  const s = sanitizePacSettings({ ...settings(), columnNames: { "-MD/REF": ["Resource"], REF: ["Platz"], "x/y/z": ["nein"], "MD/REF": ["nein"] } });
+  expect(Object.keys(s.columnNames)).toEqual(["-MD/REF", "REF"]);
+  expect(autoColumn("-MD", "REF", "REF", ["Platz", "resource"], s)).toBe("resource");
+  expect(autoColumn("-MS", "REF", "REF", ["Platz", "resource"], s)).toBe("Platz");
+});
+
+test("Pflichtsegment einer Standardkategorie bewusst weglassen", () => {
+  const e = el({ sources: { "240": { mode: "off" } }, extra: [{ key: "REF", source: { mode: "column", value: "Resource" } }] });
+  const r = buildPacId(e, settings(), { Resource: "R1" });
+  expect(r.url).toBe("HTTPS://PAC.METTORIUS.COM/-MD/REF:R1");
+  expect(r.warnings[0]).toContain("laut PAC-CAT Pflicht");
+});
+
+test("Neue Startwerte kommen genau einmal in alte Einstellungen", () => {
+  const old: any = { issuer: "A.DE", columnNames: { "240": ["Rohstoff"], "21": [] } };
+  const up = sanitizePacSettings(old);
+  expect(up.columnNames).toEqual({ "240": ["Rohstoff", "TestMedium"], "21": ["TestMediumStock"] });
+  up.columnNames["21"] = [];
+  expect(sanitizePacSettings(up).columnNames["21"]).toEqual([]);
 });

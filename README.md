@@ -72,7 +72,7 @@ Die Einstellungen liegen im Volume `/data`. Mit `ZPL_READONLY=1` können Nutzer 
 
 **Designer (bewusst einfach)**
 - Text mit Windows-Schriften, Umbruch, fett, kursiv und weiß auf schwarz.
-- Barcodes: Code 128, GS1-128, Code 39, EAN-13, 2/5 Interleaved, QR und DataMatrix. Die Modulbreite ist ganzzahlig in Druckpunkten, dadurch werden die Barcodes pixelgenau und bleiben scannbar.
+- Barcodes: Code 128, GS1-128, Code 39, EAN-13, 2/5 Interleaved, QR und DataMatrix. Die Modulbreite ist ganzzahlig in Druckpunkten, dadurch werden die Barcodes pixelgenau und bleiben scannbar. Bis 0.4.0 druckten QR und DataMatrix doppelt so breit wie eingestellt. Ältere Vorlagen werden beim Laden umgerechnet und drucken gleich groß.
 - Rahmen und Linien, Bilder mit eigener Dithering-Einstellung.
 - Elemente per Maus verschieben (Raster 0,5 mm, mit Alt 0,1 mm), mit Pfeiltasten bewegen und mit Entf löschen.
 - Vorlagen werden in der `settings.json` gespeichert, auf Wunsch mit Seriendaten.
@@ -92,8 +92,8 @@ Die Einstellungen liegen im Volume `/data`. Mit `ZPL_READONLY=1` können Nutzer 
 **PAC-ID (Designer → „PAC-ID“)**
 - Erzeugt pro Zeile einen QR- oder DataMatrix-Code nach dem [PAC-ID-Standard](https://labfreed.org/building-blocks/pac-id/) von LabFREED, zum Beispiel `HTTPS://PAC.FIRMA.DE/-MS/240:4711/10:A1`.
 - Einmalig unter **Einstellungen → PAC-ID** pflegen: Domain des Ausstellers, Spaltennamen für die automatische Zuordnung und bei Bedarf eigene Kategorien. Die Standardkategorien aus [PAC-CAT](https://github.com/ApiniLabs/PAC-CAT) sind eingebaut.
-- **Zuordnung per Konvention:** Eine Spalte passt zu einem Segment, wenn sie wie dessen Schlüssel (`240`, `PAC-240`), wie einer der gepflegten Spaltennamen oder wie die Bezeichnung heißt. Am Element lässt sich jedes Segment auch fest einer Spalte oder einem Text (mit `{{Variablen}}`) zuordnen oder weglassen.
-- Fehlt ein Pflichtsegment, wird nichts gedruckt. Leere optionale Segmente entfallen, die Vorschau weist darauf hin.
+- **Zuordnung per Konvention:** Eine Spalte passt zu einem Segment, wenn sie wie dessen Schlüssel (`240`, `PAC-240`), wie einer der gepflegten Spaltennamen (gemeinsam oder je Kategorie) oder wie die Bezeichnung heißt. Am Element lässt sich jedes Segment auch fest einer Spalte oder einem Text (mit `{{Variablen}}`) zuordnen oder weglassen.
+- Fehlt ein Pflichtsegment, wird nichts gedruckt. Bei Standardkategorien lässt es sich bewusst auf „Weglassen“ stellen. Leere optionale Segmente entfallen, die Vorschau weist darauf hin.
 - Sonderzeichen in Werten werden URL-kodiert. Großschreibung ist voreingestellt, weil der QR-Code dadurch kleiner wird.
 - Die von der Spezifikation verlangte Markierung „PAC“ steht unter oder rechts neben dem Code.
 

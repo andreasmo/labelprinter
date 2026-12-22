@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { BarcodeElement, BoxElement, DataTable, DesignElement, ImageElement, PacElement, PacSettings, PrinterConfig, Template, TextElement } from "../../../shared/types";
-import { labelDots } from "../../../shared/types";
+import { labelDots, migrateElements } from "../../../shared/types";
 import { api, pref, setPref } from "../api";
 import { DataGrid } from "../components/DataGrid";
 import { PacProps } from "../components/PacProps";
@@ -74,7 +74,7 @@ const starter = (): DesignElement[] => [
 
 export function DesignerTab(props: { printer: PrinterConfig | null; templates: Template[]; pacSettings: PacSettings; readonly: boolean; onTemplatesChanged: () => void; onOpenPacSettings: () => void }) {
   const p = props.printer;
-  const [elements, setElementsRaw] = useState<DesignElement[]>(() => pref("design", starter()));
+  const [elements, setElementsRaw] = useState<DesignElement[]>(() => migrateElements(pref("design", starter())));
   const [selId, setSelId] = useState<string | null>(null);
   const [tplId, setTplId] = useState<string | null>(() => pref("designTpl", null));
   const [tplName, setTplName] = useState<string>(() => pref("designTplName", ""));
@@ -638,7 +638,7 @@ function BarcodeProps(props: { e: BarcodeElement; dpi: number; set: (p: Partial<
       </Field>
       <div class="row">
         <Field label="Modulbreite" hint="Druckpunkte pro Modul">
-          <Num value={e.module} onChange={(v) => set({ module: Math.max(1, Math.round(v ?? 2)) })} min={1} max={20} unit="Dots" />
+          <Num value={e.module} onChange={(v) => set({ module: Math.max(1, Math.round(v ?? 2)) })} min={1} max={40} unit="Dots" />
         </Field>
         {!twoD && (
           <Field label="Höhe">

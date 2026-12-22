@@ -62,6 +62,8 @@ export interface BarcodeElement extends DesignElementBase {
   data: string;
   /** Modulbreite in Dots (ganzzahlig = scharf) */
   module: number;
+  /** Fehlt bei Elementen von vor 0.4.1: dort druckten 2D-Codes doppelt so breit wie in module angegeben (siehe migrateElements) */
+  moduleUnit?: "dots";
   /** Balkenhöhe in mm (bei 2D ignoriert) */
   height: number;
   showText: boolean;
@@ -121,13 +123,15 @@ export interface PacCategory {
 
 /** Übergreifende PAC-ID-Einstellungen */
 export interface PacSettings {
+  /** Stand der mitgelieferten Startwerte; ältere Einstellungen werden beim Laden einmalig ergänzt */
+  rev: number;
   /** Domain des Ausstellers ohne „PAC.“, z. B. "FIRMA.DE" */
   issuer: string;
   /** Werte in Großbuchstaben umwandeln (kleinerer QR-Code) */
   uppercase: boolean;
   /** Eigene Kategorien zusätzlich zu den Standardkategorien */
   categories: PacCategory[];
-  /** Segment-Schlüssel → Spaltennamen, die automatisch zugeordnet werden */
+  /** Segment-Schlüssel („240“) oder Kategorie/Segment („-MD/240“, hat Vorrang) → Spaltennamen, die automatisch zugeordnet werden */
   columnNames: Record<string, string[]>;
 }
 
@@ -209,6 +213,15 @@ export function newPrinter(): PrinterConfig {
     rotate180: false,
     encoding: "acs",
   };
+}
+
+/** 2D-Codes von vor 0.4.1 auf echte Dots umrechnen, damit sie gleich groß drucken wie bisher. */
+export function migrateElements(elements: DesignElement[]): DesignElement[] {
+  return elements.map((e) => {
+    if (e?.type !== "barcode" || e.moduleUnit === "dots") return e;
+    const twoD = e.symbology === "qrcode" || e.symbology === "datamatrix";
+    return { ...e, module: twoD ? Math.max(1, Math.round(e.module)) * 2 : e.module, moduleUnit: "dots" };
+  });
 }
 
 export function mmToDots(mm: number, dpi: number): number {

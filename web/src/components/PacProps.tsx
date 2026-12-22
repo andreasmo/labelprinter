@@ -7,9 +7,9 @@ import { Field, Icon, Num, Segmented } from "./ui";
 const AUTO: PacSource = { mode: "auto" };
 
 /** Auswahl, woher der Wert eines Segments kommt */
-function SourceSelect(props: { segKey: string; label: string; required: boolean; source: PacSource; columns: string[]; settings: PacSettings; onChange: (s: PacSource) => void }) {
+function SourceSelect(props: { category: string; segKey: string; label: string; canOmit: boolean; source: PacSource; columns: string[]; settings: PacSettings; onChange: (s: PacSource) => void }) {
   const { source } = props;
-  const auto = autoColumn(props.segKey, props.label, props.columns, props.settings);
+  const auto = autoColumn(props.category, props.segKey, props.label, props.columns, props.settings);
   const current = source.mode === "column" ? props.columns.find((c) => c.trim().toLowerCase() === source.value.trim().toLowerCase()) : undefined;
   return (
     <>
@@ -31,7 +31,7 @@ function SourceSelect(props: { segKey: string; label: string; required: boolean;
           ))}
         {source.mode === "column" && !current && <option value={`col:${source.value}`}>Spalte {source.value} (fehlt)</option>}
         <option value="text">Fester Text …</option>
-        {!props.required && <option value="off">Weglassen</option>}
+        {props.canOmit && <option value="off">Weglassen</option>}
       </select>
       {source.mode === "text" && (
         <input
@@ -86,9 +86,10 @@ export function PacProps(props: {
             {d.required && " *"} <span class="pac-key">{d.key}</span>
           </span>
           <SourceSelect
+            category={cat.key}
             segKey={d.key}
             label={d.label}
-            required={d.required}
+            canOmit={!d.required || cats.indexOf(cat) < std}
             source={e.sources[d.key] ?? AUTO}
             columns={props.columns}
             settings={settings}
@@ -99,7 +100,7 @@ export function PacProps(props: {
       {e.extra.map((x, i) => (
         <div class="pac-seg extra">
           <input value={x.key} list="pac-keys" placeholder="Schlüssel" aria-label="Segment-Schlüssel" onInput={(ev) => setExtra(i, { key: (ev.target as HTMLInputElement).value.trim().toUpperCase() })} />
-          <SourceSelect segKey={x.key} label={x.key} required={false} source={x.source} columns={props.columns} settings={settings} onChange={(source) => setExtra(i, { source })} />
+          <SourceSelect category={e.category} segKey={x.key} label={x.key} canOmit source={x.source} columns={props.columns} settings={settings} onChange={(source) => setExtra(i, { source })} />
           <button class="btn ghost icon tiny" style={{ gridColumn: 3, gridRow: 1 }} title="Segment entfernen" onClick={() => set({ extra: e.extra.filter((_, j) => j !== i) })}>
             <Icon name="x" size={14} />
           </button>

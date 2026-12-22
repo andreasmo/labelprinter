@@ -2,7 +2,7 @@
 import bwipjs from "bwip-js/browser";
 import type { BarcodeElement, BoxElement, DesignElement, ImageElement, PacElement, PacSettings, PrinterConfig, TextElement } from "../../../shared/types";
 import { labelDots, mmToDots } from "../../../shared/types";
-import { buildPacId, pacMono, type PacBuild } from "./pacid";
+import { buildPacId, codeMatrix, pacMono, scaleRotate, type PacBuild } from "./pacid";
 import { blitOr, createMono, ditherLum, luminance, type Mono } from "./raster";
 import { applyVars, type Vars } from "./vars";
 
@@ -110,25 +110,22 @@ function renderText(e: TextElement, dpi: number): HTMLCanvasElement {
   return c;
 }
 
+/** Nur 1D-Codes */
 function renderBarcode(e: BarcodeElement, dpi: number): HTMLCanvasElement {
   const module = Math.max(1, Math.round(e.module));
-  const twoD = SYMBOLOGIES.find((s) => s.id === e.symbology)?.twoD;
   const c = document.createElement("canvas");
   const opts: Record<string, unknown> = {
     bcid: e.symbology,
     text: e.data,
     scale: module,
-    includetext: !twoD && e.showText,
+    includetext: e.showText,
     textxalign: "center",
     backgroundcolor: "FFFFFF",
     parsefnc: e.symbology === "gs1-128",
   };
-  if (!twoD) {
-    // bwip-js rechnet die Höhe in mm bei 72 dpi × scale
-    opts.height = (mmToDots(e.height, dpi) / module) * (25.4 / 72);
-    opts.textsize = Math.min(24, Math.max(6, Math.round(mmToDots(2.2, dpi) / module))); // bwip-js: 1..24
-  }
-  if (e.symbology === "qrcode") opts.eclevel = "M";
+  // bwip-js rechnet die Höhe in mm bei 72 dpi × scale
+  opts.height = (mmToDots(e.height, dpi) / module) * (25.4 / 72);
+  opts.textsize = Math.min(24, Math.max(6, Math.round(mmToDots(2.2, dpi) / module))); // bwip-js: 1..24
   bwipjs.toCanvas(c, opts as any);
   return c;
 }
@@ -190,6 +187,8 @@ export async function elementMono(e: Exclude<DesignElement, PacElement>, dpi: nu
     case "text":
       return canvasToMono(rotateCanvas(renderText(e, dpi), e.rotation));
     case "barcode":
+      // 2D-Codes direkt aus der Modulmatrix: bwip-js zeichnet sie mit 2 Pixeln pro Modul
+      if (e.symbology === "qrcode" || e.symbology === "datamatrix") return scaleRotate(codeMatrix(e.data, e.symbology), Math.max(1, Math.round(e.module)), e.rotation);
       return canvasToMono(rotateCanvas(renderBarcode(e, dpi), e.rotation));
     case "image":
       return canvasToMono(rotateCanvas(await renderImage(e, dpi), e.rotation), e.dither, e.threshold);
@@ -266,7 +265,7 @@ export function newElement(type: DesignElement["type"], extra: Partial<DesignEle
     case "text":
       return { ...base, type, text: "Text", size: 5, font: "Arial", bold: false, italic: false, maxWidth: 0, align: "left", inverse: false, ...(extra as object) };
     case "barcode":
-      return { ...base, type, symbology: "code128", data: "12345678", module: 2, height: 10, showText: true, ...(extra as object) };
+      return { ...base, type, symbology: "code128", data: "12345678", module: 2, moduleUnit: "dots", height: 10, showText: true, ...(extra as object) };
     case "box":
       return { ...base, type, width: 20, height: 10, thickness: 0.5, radius: 0, ...(extra as object) };
     case "pacid":

@@ -2,7 +2,7 @@
 import bwipjs from "bwip-js/browser";
 import { SEGMENT_KEY_RE, STANDARD_CATEGORIES } from "../../../shared/pacid";
 import type { PacCategory, PacElement, PacSettings, PacSource } from "../../../shared/types";
-import { createMono, type Mono } from "./raster";
+import { blitOr, createMono, type Mono } from "./raster";
 import { applyVars, type Vars } from "./vars";
 
 export interface PacBuild {
@@ -21,8 +21,8 @@ export function allCategories(s: PacSettings): PacCategory[] {
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** Spalte per Konvention: Segment-Schlüssel („240“, „PAC-240“), dann gepflegte Spaltennamen, dann Bezeichnung. */
-export function autoColumn(key: string, label: string, columns: string[], s: PacSettings): string | null {
-  for (const cand of [key, `PAC${key}`, ...(s.columnNames[key] ?? []), label]) {
+export function autoColumn(category: string, key: string, label: string, columns: string[], s: PacSettings): string | null {
+  for (const cand of [key, `PAC${key}`, ...(s.columnNames[`${category}/${key}`] ?? []), ...(s.columnNames[key] ?? []), label]) {
     const n = norm(cand);
     const hit = n && columns.find((c) => norm(c) === n);
     if (hit) return hit;
@@ -75,7 +75,7 @@ export function buildPacId(e: PacElement, s: PacSettings, vars: Vars = {}): PacB
 
     let value = "";
     if (g.source.mode === "auto") {
-      const col = autoColumn(g.key, g.label, columns, s);
+      const col = autoColumn(cat.key, g.key, g.label, columns, s);
       if (col == null) {
         if (g.required) errors.push(`PAC-ID: Keine Spalte für ${title} gefunden`);
         continue;
@@ -97,7 +97,9 @@ export function buildPacId(e: PacElement, s: PacSettings, vars: Vars = {}): PacB
       }
       value = r.text;
     } else {
-      if (g.required) errors.push(`PAC-ID: ${title} ist Pflicht`);
+      // Von PAC-CAT verlangte Segmente lassen sich bewusst weglassen, selbst definierte Pflichtsegmente nicht
+      if (g.required && STANDARD_CATEGORIES.includes(cat)) warnings.push(`${title} ist laut PAC-CAT Pflicht und wird weggelassen.`);
+      else if (g.required) errors.push(`PAC-ID: ${title} ist Pflicht`);
       continue;
     }
 
@@ -141,15 +143,21 @@ const MARKER = {
   ".": [".....", ".....", "..#..", ".....", "....."],
 };
 
+/** QR-Code oder DataMatrix ohne Ruhezone, 1 Pixel = 1 Modul. */
+export function codeMatrix(text: string, symbology: "qrcode" | "datamatrix"): Mono {
+  const raw = (bwipjs as any).raw({ bcid: symbology, text, ...(symbology === "qrcode" ? { eclevel: "M" } : {}) })[0] as { pixs: ArrayLike<number>; pixx: number; pixy: number };
+  return { w: raw.pixx, h: raw.pixy, data: Uint8Array.from(raw.pixs, (v) => (v ? 1 : 0)) };
+}
+
 /** 2D-Code plus Markierung, 1 Pixel = 1 Modul. Die Ruhezone um das Ganze ist nicht enthalten. */
 export function pacMatrix(url: string, symbology: PacElement["symbology"], marker: PacElement["marker"]): Mono {
-  const raw = (bwipjs as any).raw({ bcid: symbology, text: url, ...(symbology === "qrcode" ? { eclevel: "M" } : {}) })[0] as { pixs: ArrayLike<number>; pixx: number; pixy: number };
-  const { pixx: w, pixy: h } = raw;
+  const code = codeMatrix(url, symbology);
+  if (marker === "none") return code;
+  const { w, h } = code;
   const gap = symbology === "qrcode" ? 4 : 1; // Abstand = Ruhezone des Codes
-  const side = marker === "none" ? 0 : gap + 5;
+  const side = gap + 5;
   const m = createMono(w + (marker === "right" ? side : 0), h + (marker === "bottom" ? side : 0));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m.data[y * m.w + x] = raw.pixs[y * w + x] ? 1 : 0;
-  if (marker === "none") return m;
+  blitOr(m, code, 0, 0);
   const count = Math.floor(((marker === "right" ? h : w) + 1) / 6);
   for (let i = 0; i < count; i++) {
     const glyph = MARKER[("PAC"[i] ?? ".") as keyof typeof MARKER];

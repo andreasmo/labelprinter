@@ -54,18 +54,37 @@ export const WELL_KNOWN_KEYS: { key: string; label: string }[] = [
   { key: "V", label: "Version" },
 ];
 
+/** Aktueller Stand der Startwerte. Neue Startwerte: Nummer erhöhen und in ADDED_NAMES eintragen. */
+const REV = 2;
+const ADDED_NAMES: { rev: number; key: string; names: string[] }[] = [
+  { rev: 2, key: "240", names: ["TestMedium"] },
+  { rev: 2, key: "21", names: ["TestMediumStock"] },
+];
+
+/** Ergänzt Startwerte, die nach dem gespeicherten Stand dazugekommen sind; später Gelöschtes kommt nicht zurück. */
+function upgradeNames(columnNames: Record<string, string[]>, from: number) {
+  for (const a of ADDED_NAMES) {
+    if (a.rev <= from) continue;
+    const have = columnNames[a.key] ?? [];
+    const lower = have.map((n) => n.toLowerCase());
+    columnNames[a.key] = [...have, ...a.names.filter((n) => !lower.includes(n.toLowerCase()))];
+  }
+  return columnNames;
+}
+
 export function defaultPacSettings(): PacSettings {
   return {
+    rev: REV,
     issuer: "",
     uppercase: true,
     categories: [],
-    columnNames: {
+    columnNames: upgradeNames({
       "240": ["Produktnummer", "Artikelnummer", "Artikel-Nr", "Artikel", "Materialnummer", "Material-Nr", "Modell", "Produkt", "Material"],
       "10": ["Charge", "Chargennummer", "Chargen-Nr", "Batch", "Lot"],
       "20": ["Gebindegröße", "Packungsgröße"],
       "21": ["Seriennummer", "Serien-Nr", "SN", "Gebindenummer", "Gebinde-Nr", "Gebinde", "Behälter", "Container", "ID"],
       "250": ["Aliquot"],
-    },
+    }, 1),
   };
 }
 
@@ -123,8 +142,10 @@ export function sanitizePacSettings(raw: any): PacSettings {
     columnNames = {};
     for (const [k, names] of Object.entries(raw.columnNames).slice(0, 200)) {
       const key = k.trim().toUpperCase();
-      if (SEGMENT_KEY_RE.test(key)) columnNames[key] = list(names, 50).map((n) => text(n, 200)).filter(Boolean);
+      const [cat, seg] = key.includes("/") ? key.split("/", 2) : [null, key];
+      if (SEGMENT_KEY_RE.test(seg) && (cat === null || CATEGORY_KEY_RE.test(cat))) columnNames[key] = list(names, 50).map((n) => text(n, 200)).filter(Boolean);
     }
+    upgradeNames(columnNames, Number(raw.rev) || 1);
   }
-  return { issuer: normalizeIssuer(text(raw.issuer, 300)), uppercase: raw.uppercase !== false, categories, columnNames };
+  return { rev: REV, issuer: normalizeIssuer(text(raw.issuer, 300)), uppercase: raw.uppercase !== false, categories, columnNames };
 }

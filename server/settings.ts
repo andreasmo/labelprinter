@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { defaultPacSettings, sanitizePacSettings } from "../shared/pacid";
-import { DEFAULT_PORT, type PrinterConfig, type Settings, type Template } from "../shared/types";
+import { DEFAULT_PORT, migrateElements, type PrinterConfig, type Settings, type Template } from "../shared/types";
 
 export function isCompiledExe(): boolean {
   const exe = basename(process.execPath).toLowerCase();
@@ -58,7 +58,7 @@ export function sanitizeTemplate(raw: any, id?: string): Template {
   const t: Template = {
     id: id || str(raw?.id) || crypto.randomUUID(),
     name: str(raw?.name, "Vorlage", 100).trim() || "Vorlage",
-    elements: JSON.parse(json),
+    elements: migrateElements(JSON.parse(json)),
     updatedAt: new Date().toISOString(),
   };
   if (raw?.data && Array.isArray(raw.data.columns) && Array.isArray(raw.data.rows)) {
