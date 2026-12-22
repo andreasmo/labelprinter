@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { defaultPacSettings, sanitizePacSettings } from "../shared/pacid";
 import { DEFAULT_PORT, type PrinterConfig, type Settings, type Template } from "../shared/types";
 
 export function isCompiledExe(): boolean {
@@ -70,8 +71,18 @@ export function sanitizeTemplate(raw: any, id?: string): Template {
   return t;
 }
 
+/** Von Hand verdorbene PAC-ID-Einstellungen dürfen Drucker und Vorlagen nicht mitreißen. */
+function loadPac(raw: unknown) {
+  try {
+    return sanitizePacSettings(raw);
+  } catch (e: any) {
+    console.error("PAC-ID-Einstellungen ungültig, Standardwerte werden verwendet:", e.message);
+    return defaultPacSettings();
+  }
+}
+
 export class SettingsStore {
-  private data: Settings = { version: 1, printers: [], templates: [] };
+  private data: Settings = { version: 1, printers: [], templates: [], pacId: defaultPacSettings() };
   private queue: Promise<unknown> = Promise.resolve();
   private backedUp = false;
 
@@ -90,6 +101,7 @@ export class SettingsStore {
             return [];
           }
         }),
+        pacId: loadPac(raw.pacId),
       };
     } catch (e: any) {
       if (e?.code !== "ENOENT") console.error(`Einstellungen konnten nicht gelesen werden (${this.file}):`, e.message);

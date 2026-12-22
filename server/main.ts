@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
+import { sanitizePacSettings } from "../shared/pacid";
 import { DEFAULT_PORT, type ServerInfo } from "../shared/types";
 import { probe, sendRaw, status } from "./printer";
 import { resolveDataFile, sanitizePrinter, sanitizeTemplate, SettingsStore } from "./settings";
@@ -176,6 +177,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const host = String(body.host || "").trim();
     if (!/^[A-Za-z0-9.\-:\[\]_]+$/.test(host)) throw new HttpError(400, "Ungültige Adresse");
     return json(res, 200, await probe(host, Math.round(Number(body.port) || DEFAULT_PORT)));
+  }
+
+  if (seg[0] === "pac-id" && seg.length === 1 && m === "PUT") {
+    writable();
+    body = await readJson(req);
+    const pac = validate(() => sanitizePacSettings(body));
+    await store.update((s) => void (s.pacId = pac));
+    return json(res, 200, pac);
   }
 
   if (seg[0] === "templates" && seg[1] && seg.length === 2) {

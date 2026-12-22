@@ -64,7 +64,7 @@ await page.waitForTimeout(300);
 await page.screenshot({ path: "test-results/09-zpl.png" });
 
 // Drucker
-await page.click("nav >> text=Drucker");
+await page.click("nav >> text=Einstellungen");
 await page.waitForTimeout(500);
 await page.click("button:has-text('Erkennen')");
 await page.waitForTimeout(2000);

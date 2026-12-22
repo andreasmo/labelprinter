@@ -1,4 +1,4 @@
-import type { PrinterConfig, PrinterStatus, ProbeResult, ServerInfo, Settings, Template } from "../../shared/types";
+import type { PacSettings, PrinterConfig, PrinterStatus, ProbeResult, ServerInfo, Settings, Template } from "../../shared/types";
 
 async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
   const headers: Record<string, string> = { "X-ZPL-Client": "1" };
@@ -30,6 +30,7 @@ export const api = {
   deletePrinter: (id: string) => call("DELETE", `printers/${encodeURIComponent(id)}`),
   saveTemplate: (t: Template) => call<Template>("PUT", `templates/${encodeURIComponent(t.id)}`, t),
   deleteTemplate: (id: string) => call("DELETE", `templates/${encodeURIComponent(id)}`),
+  savePacSettings: (p: PacSettings) => call<PacSettings>("PUT", "pac-id", p),
   print: (id: string, zpl: string) => call<{ ok: boolean; bytes: number; ms: number }>("POST", `printers/${encodeURIComponent(id)}/print`, zpl, true),
   status: (id: string) => call<PrinterStatus>("GET", `printers/${encodeURIComponent(id)}/status`),
   command: (id: string, cmd: "calibrate" | "cancel" | "feed") => call("POST", `printers/${encodeURIComponent(id)}/command`, { cmd }),

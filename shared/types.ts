@@ -31,7 +31,7 @@ export interface PrinterConfig {
   notes?: string;
 }
 
-export type DesignElementType = "text" | "barcode" | "box" | "image";
+export type DesignElementType = "text" | "barcode" | "box" | "image" | "pacid";
 
 export interface DesignElementBase {
   id: string;
@@ -87,7 +87,49 @@ export interface ImageElement extends DesignElementBase {
   threshold: number;
 }
 
-export type DesignElement = TextElement | BarcodeElement | BoxElement | ImageElement;
+/** Woher der Wert eines PAC-ID-Segments kommt. „auto“ = Spalte per Namenskonvention suchen. */
+export type PacSource = { mode: "auto" } | { mode: "column"; value: string } | { mode: "text"; value: string } | { mode: "off" };
+
+export interface PacElement extends DesignElementBase {
+  type: "pacid";
+  symbology: "qrcode" | "datamatrix";
+  /** Modulbreite in Dots */
+  module: number;
+  /** Lage der von der Spezifikation verlangten PAC-Markierung */
+  marker: "bottom" | "right" | "none";
+  /** Kategorie-Schlüssel, z. B. "-MS" */
+  category: string;
+  /** Segment-Schlüssel → Quelle; fehlt ein Eintrag, gilt „auto“ */
+  sources: Record<string, PacSource>;
+  /** Zusätzliche Segmente hinter denen der Kategorie */
+  extra: { key: string; source: PacSource }[];
+}
+
+export type DesignElement = TextElement | BarcodeElement | BoxElement | ImageElement | PacElement;
+
+export interface PacSegmentDef {
+  key: string;
+  label: string;
+  required: boolean;
+}
+
+export interface PacCategory {
+  key: string;
+  name: string;
+  segments: PacSegmentDef[];
+}
+
+/** Übergreifende PAC-ID-Einstellungen */
+export interface PacSettings {
+  /** Domain des Ausstellers ohne „PAC.“, z. B. "FIRMA.DE" */
+  issuer: string;
+  /** Werte in Großbuchstaben umwandeln (kleinerer QR-Code) */
+  uppercase: boolean;
+  /** Eigene Kategorien zusätzlich zu den Standardkategorien */
+  categories: PacCategory[];
+  /** Segment-Schlüssel → Spaltennamen, die automatisch zugeordnet werden */
+  columnNames: Record<string, string[]>;
+}
 
 /** Datentabelle für Serienetiketten: Spaltennamen sind die Variablen ({{Spalte}}). */
 export interface DataTable {
@@ -110,6 +152,7 @@ export interface Settings {
   version: 1;
   printers: PrinterConfig[];
   templates: Template[];
+  pacId: PacSettings;
 }
 
 export type DitherMethod = "threshold" | "floyd" | "atkinson" | "bayer";

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { BarcodeElement, BoxElement, DataTable, DesignElement, ImageElement, PrinterConfig, Template, TextElement } from "../../../shared/types";
+import type { BarcodeElement, BoxElement, DataTable, DesignElement, ImageElement, PacElement, PacSettings, PrinterConfig, Template, TextElement } from "../../../shared/types";
 import { labelDots } from "../../../shared/types";
 import { api, pref, setPref } from "../api";
 import { DataGrid } from "../components/DataGrid";
-import { Field, Icon, MonoCanvas, Num, Segmented, toast } from "../components/ui";
+import { PacProps } from "../components/PacProps";
+import { download, Field, Icon, MonoCanvas, MoreMenu, Num, safeFileName, Segmented, toast } from "../components/ui";
 import { FONTS, newElement, renderDesign, SYMBOLOGIES, type DesignRender } from "../lib/designer";
 import { BUILTINS, emptyTable, qtyOf, rowVars } from "../lib/vars";
 import { buildJob } from "../lib/zpl";
@@ -28,7 +29,7 @@ function VarChips(props: { columns: string[]; onPick: (v: string) => void }) {
   );
 }
 
-const TYPE_LABEL: Record<DesignElement["type"], string> = { text: "Text", barcode: "Barcode", box: "Rahmen / Linie", image: "Bild" };
+const TYPE_LABEL: Record<DesignElement["type"], string> = { text: "Text", barcode: "Barcode", box: "Rahmen / Linie", image: "Bild", pacid: "PAC-ID" };
 
 function describe(e: DesignElement) {
   switch (e.type) {
@@ -40,6 +41,8 @@ function describe(e: DesignElement) {
       return `${e.width} × ${e.height} mm`;
     case "image":
       return `${e.width} mm breit`;
+    case "pacid":
+      return `${e.symbology === "qrcode" ? "QR" : "DataMatrix"}: ${e.category}`;
   }
 }
 
@@ -69,7 +72,7 @@ const starter = (): DesignElement[] => [
   newElement("barcode", { x: 4, y: 26, data: "4711-20260923-01", height: 12, module: 2 } as Partial<BarcodeElement>),
 ];
 
-export function DesignerTab(props: { printer: PrinterConfig | null; templates: Template[]; readonly: boolean; onTemplatesChanged: () => void }) {
+export function DesignerTab(props: { printer: PrinterConfig | null; templates: Template[]; pacSettings: PacSettings; readonly: boolean; onTemplatesChanged: () => void; onOpenPacSettings: () => void }) {
   const p = props.printer;
   const [elements, setElementsRaw] = useState<DesignElement[]>(() => pref("design", starter()));
   const [selId, setSelId] = useState<string | null>(null);
@@ -123,13 +126,13 @@ export function DesignerTab(props: { printer: PrinterConfig | null; templates: T
     if (!p) return;
     let alive = true;
     const t = setTimeout(() => {
-      renderDesign(elements, p, previewVars).then((r) => alive && setResult(r));
+      renderDesign(elements, p, props.pacSettings, previewVars).then((r) => alive && setResult(r));
     }, 40);
     return () => {
       alive = false;
       clearTimeout(t);
     };
-  }, [elements, fmtKey, table, previewRow]);
+  }, [elements, fmtKey, table, previewRow, props.pacSettings]);
 
   // Tastatur: Entf löscht, Pfeile verschieben
   useEffect(() => {
@@ -178,6 +181,7 @@ export function DesignerTab(props: { printer: PrinterConfig | null; templates: T
     const off = 3 + (elements.length % 6) * 4;
     const e = newElement(type, { x: off, y: off } as Partial<DesignElement>);
     if (e.type === "barcode" && p) e.module = Math.max(1, Math.round(p.dpi / 100)); // ~0,25–0,33 mm
+    if (e.type === "pacid" && p) e.module = Math.max(2, Math.round((p.dpi * 0.4) / 25.4)); // ~0,4 mm
     setElements((els) => [...els, e]);
     setSelId(e.id);
   }
@@ -217,33 +221,40 @@ export function DesignerTab(props: { printer: PrinterConfig | null; templates: T
     setSelId(c.id);
   }
 
+  /** Rendert und prüft alle Etiketten. Bei Fehlern (z. B. ungültiger Barcode) Meldung und null – dann wird nichts ausgegeben. */
+  async function makeJobs(): Promise<{ zpl: string; qty: number }[] | null> {
+    if (!p) return null;
+    const jobs: { zpl: string; qty: number }[] = [];
+    const problems: string[] = [];
+    if (!serial) {
+      setBusy("Rastere …");
+      const r = await renderDesign(elements, p, props.pacSettings);
+      Object.values(r.errors).forEach((e) => problems.push(e));
+      jobs.push({ zpl: await buildJob(p, [r.mono], copies), qty: copies });
+    } else {
+      const now = new Date();
+      for (let k = 0; k < serialRows.length; k++) {
+        const i = serialRows[k];
+        const qty = qtyOf(table, i, qtyColumn, copies);
+        if (qty <= 0) continue;
+        setBusy(`Rastere Zeile ${k + 1} / ${serialRows.length} …`);
+        const r = await renderDesign(elements, p, props.pacSettings, rowVars(table, i, now));
+        Object.values(r.errors).forEach((e) => problems.push(`Zeile ${i + 1}: ${e}`));
+        jobs.push({ zpl: await buildJob(p, [r.mono], qty), qty });
+      }
+    }
+    if (problems.length) {
+      toast(`Abgebrochen – bitte korrigieren: ${problems.slice(0, 3).join(" · ")}${problems.length > 3 ? ` (+${problems.length - 3})` : ""}`, "err");
+      return null;
+    }
+    return jobs;
+  }
+
   async function print() {
     if (!p || !result) return;
     try {
-      // Erst alles rendern und prüfen, dann senden – fehlerhafte Etiketten (z. B. ungültiger Barcode) werden nicht gedruckt.
-      const jobs: { zpl: string; qty: number }[] = [];
-      const problems: string[] = [];
-      if (!serial) {
-        setBusy("Rastere …");
-        const r = await renderDesign(elements, p);
-        Object.values(r.errors).forEach((e) => problems.push(e));
-        jobs.push({ zpl: await buildJob(p, [r.mono], copies), qty: copies });
-      } else {
-        const now = new Date();
-        for (let k = 0; k < serialRows.length; k++) {
-          const i = serialRows[k];
-          const qty = qtyOf(table, i, qtyColumn, copies);
-          if (qty <= 0) continue;
-          setBusy(`Rastere Zeile ${k + 1} / ${serialRows.length} …`);
-          const r = await renderDesign(elements, p, rowVars(table, i, now));
-          Object.values(r.errors).forEach((e) => problems.push(`Zeile ${i + 1}: ${e}`));
-          jobs.push({ zpl: await buildJob(p, [r.mono], qty), qty });
-        }
-      }
-      if (problems.length) {
-        toast(`Nicht gedruckt – bitte korrigieren: ${problems.slice(0, 3).join(" · ")}${problems.length > 3 ? ` (+${problems.length - 3})` : ""}`, "err");
-        return;
-      }
+      const jobs = await makeJobs();
+      if (!jobs) return;
       // In Paketen von max. ~4 MB senden
       let sent = 0;
       for (let k = 0; k < jobs.length; ) {
@@ -259,6 +270,21 @@ export function DesignerTab(props: { printer: PrinterConfig | null; templates: T
         sent += n;
       }
       toast(`${sent} ${serial ? "Serienetikett" : "Etikett"}${sent === 1 ? "" : "en"} an „${p.name}“ gesendet`, "ok");
+    } catch (e: any) {
+      toast(e.message, "err");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveZpl() {
+    try {
+      const jobs = await makeJobs();
+      if (!jobs) return;
+      const name = `${safeFileName(tplName || "etikett")}.zpl`;
+      download(name, jobs.map((j) => j.zpl).join(""));
+      const n = jobs.reduce((sum, j) => sum + j.qty, 0);
+      toast(`„${name}“ mit ${n} Etikett${n === 1 ? "" : "en"} erstellt, nichts gedruckt`, "ok");
     } catch (e: any) {
       toast(e.message, "err");
     } finally {
@@ -335,6 +361,9 @@ export function DesignerTab(props: { printer: PrinterConfig | null; templates: T
             </button>
             <button class="btn ghost" onClick={() => add("barcode")}>
               <Icon name="barcode" /> Barcode
+            </button>
+            <button class="btn ghost" onClick={() => add("pacid")} title="QR-Code nach dem PAC-ID-Standard (LabFREED)">
+              <Icon name="qr" /> PAC-ID
             </button>
             <button class="btn ghost" onClick={() => add("box")}>
               <Icon name="square" /> Rahmen
@@ -489,6 +518,18 @@ export function DesignerTab(props: { printer: PrinterConfig | null; templates: T
             {sel.type === "barcode" && <BarcodeProps e={sel} dpi={p?.dpi ?? 203} set={(patch) => update(sel.id, patch)} />}
             {sel.type === "text" && <VarChips columns={table.columns} onPick={(v) => update(sel.id, { text: sel.text + v })} />}
             {sel.type === "barcode" && <VarChips columns={table.columns} onPick={(v) => update(sel.id, { data: sel.data + v })} />}
+            {sel.type === "pacid" && (
+              <PacProps
+                e={sel}
+                settings={props.pacSettings}
+                columns={table.columns}
+                build={result?.pac[sel.id]}
+                dpi={p?.dpi ?? 203}
+                box={result?.boxes.find((b) => b.id === sel.id)}
+                set={(patch) => update(sel.id, patch as Partial<PacElement>)}
+                onOpenSettings={props.onOpenPacSettings}
+              />
+            )}
             {sel.type === "box" && <BoxProps e={sel} set={(patch) => update(sel.id, patch)} />}
             {sel.type === "image" && <ImageProps e={sel} set={(patch) => update(sel.id, patch)} onPick={() => {
                   replaceImage.current = true;
@@ -510,6 +551,10 @@ export function DesignerTab(props: { printer: PrinterConfig | null; templates: T
             <Icon name="printer" />
             {busy ?? (serial ? `${serialCount} Etikett${serialCount === 1 ? "" : "en"} drucken` : "Drucken")}
           </button>
+          <MoreMenu
+            disabled={!p || !!busy || !elements.length || (serial && serialCount === 0)}
+            items={[{ label: "Als ZPL-Datei speichern statt drucken", onClick: saveZpl }]}
+          />
         </div>
       </aside>
     </div>

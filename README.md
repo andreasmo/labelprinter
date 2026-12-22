@@ -19,7 +19,7 @@ Das Backend liefert nur die Weboberfläche aus, speichert die Einstellungen und 
 
 1. Doppelklick auf `zplPrinter.exe`. Du brauchst keine Installation und keine Admin-Rechte.
 2. Der Browser öffnet `http://127.0.0.1:8910`. Das Konsolenfenster zeigt Adresse, Speicherort und Druckprotokoll.
-3. Lege unter **Drucker** einen logischen Drucker an: IP-Adresse eintragen und **Erkennen** klicken. Damit werden Auflösung und Etikettengröße vom Drucker abgefragt. Danach **Speichern** und **Testetikett** drucken.
+3. Lege unter **Einstellungen** einen logischen Drucker an: IP-Adresse eintragen und **Erkennen** klicken. Damit werden Auflösung und Etikettengröße vom Drucker abgefragt. Danach **Speichern** und **Testetikett** drucken.
 4. Schließt du das Konsolenfenster, beendet sich das Programm. Startest du es ein zweites Mal, öffnet sich nur der Browser.
 
 Beim ersten Start einer unsignierten Exe zeigt Windows SmartScreen eventuell „Der Computer wurde durch Windows geschützt“. Klicke auf *Weitere Informationen* und dann auf *Trotzdem ausführen*.
@@ -34,7 +34,7 @@ Die Einstellungsdatei wird in dieser Reihenfolge gesucht:
 | 2 | **Portabel:** `settings.json` im selben Ordner wie die Exe, sofern sie existiert. Eine leere Datei mit `{}` genügt. |
 | 3 | `%APPDATA%\zplPrinter\settings.json`, unter Linux `~/.config/zplprinter/settings.json` |
 
-Die Datei ist lesbares JSON und enthält die logischen Drucker und Designer-Vorlagen. Beim ersten Speichern pro Start legt das Programm eine Sicherung `settings.json.bak` an.
+Die Datei ist lesbares JSON und enthält die logischen Drucker, Designer-Vorlagen und PAC-ID-Einstellungen. Beim ersten Speichern pro Start legt das Programm eine Sicherung `settings.json.bak` an.
 
 ### Kommandozeile
 
@@ -87,10 +87,20 @@ Die Einstellungen liegen im Volume `/data`. Mit `ZPL_READONLY=1` können Nutzer 
 - Vor dem Senden wird jede Zeile geprüft. Bei einer unbekannten Variable oder einem ungültigen Barcode (z. B. Buchstaben im EAN-13) wird **nichts** gedruckt, und die betroffenen Zeilen werden angezeigt.
 - Ist ein Wert leer, wird das Element auf diesem Etikett ausgelassen.
 
+- Unter **…** neben dem Druckknopf lässt sich statt des Drucks eine ZPL-Datei speichern. Sie enthält alle Etiketten der Serie mit den Einstellungen des gewählten Druckers. Im Tab „Datei drucken“ geht das genauso.
+
+**PAC-ID (Designer → „PAC-ID“)**
+- Erzeugt pro Zeile einen QR- oder DataMatrix-Code nach dem [PAC-ID-Standard](https://labfreed.org/building-blocks/pac-id/) von LabFREED, zum Beispiel `HTTPS://PAC.FIRMA.DE/-MS/240:4711/10:A1`.
+- Einmalig unter **Einstellungen → PAC-ID** pflegen: Domain des Ausstellers, Spaltennamen für die automatische Zuordnung und bei Bedarf eigene Kategorien. Die Standardkategorien aus [PAC-CAT](https://github.com/ApiniLabs/PAC-CAT) sind eingebaut.
+- **Zuordnung per Konvention:** Eine Spalte passt zu einem Segment, wenn sie wie dessen Schlüssel (`240`, `PAC-240`), wie einer der gepflegten Spaltennamen oder wie die Bezeichnung heißt. Am Element lässt sich jedes Segment auch fest einer Spalte oder einem Text (mit `{{Variablen}}`) zuordnen oder weglassen.
+- Fehlt ein Pflichtsegment, wird nichts gedruckt. Leere optionale Segmente entfallen, die Vorschau weist darauf hin.
+- Sonderzeichen in Werten werden URL-kodiert. Großschreibung ist voreingestellt, weil der QR-Code dadurch kleiner wird.
+- Die von der Spezifikation verlangte Markierung „PAC“ steht unter oder rechts neben dem Code.
+
 **ZPL**
 - Roh-ZPL laden, bearbeiten, speichern und unverändert senden. Die Datei- und Designer-Tabs zeigen den erzeugten Code auf Wunsch hier an.
 
-**Drucker (logische Drucker)**
+**Einstellungen → Logische Drucker**
 - Ein logischer Drucker besteht aus IP und Port, Etikettenformat, Auflösung, Label Shift (`^LS`), Label Top (`^LT`), Schwärzung (`~SD`), Geschwindigkeit (`^PR`), Druckverfahren (`^MT`), 180°-Drehung (`^POI`) und Grafik-Kompression.
 - Für mehrere Etikettenformate am selben Drucker duplizierst du den Eintrag einfach.
 - Weitere Funktionen: Erkennen (`~HI`, `^HH`), Status (`~HS`), Testetikett mit mm-Skala zum Justieren und Kalibrieren (`~JC`).
@@ -130,6 +140,7 @@ bun tests/fake-printer.ts 9191 /tmp/mitschnitt.zpl   # Fake-Zebra: nimmt Aufträ
 # Drucker mit IP 127.0.0.1, Port 9191 anlegen und drucken …
 python3 tests/verify_zpl.py /tmp/mitschnitt.zpl       # ^GFA unabhängig dekodieren → test-results/*.png
 npm run test:ui                                       # Playwright-Durchlauf mit Screenshots (npm i -D playwright)
+node tests/ui-pacid.mjs                                # dasselbe für PAC-ID und ZPL-Datei
 ```
 
 ## Sicherheit

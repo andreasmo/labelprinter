@@ -1,7 +1,8 @@
 // Einfacher Etiketten-Designer: rendert Elemente pixelgenau in Druckerauflösung (1 Bit).
 import bwipjs from "bwip-js/browser";
-import type { BarcodeElement, BoxElement, DesignElement, ImageElement, PrinterConfig, TextElement } from "../../../shared/types";
+import type { BarcodeElement, BoxElement, DesignElement, ImageElement, PacElement, PacSettings, PrinterConfig, TextElement } from "../../../shared/types";
 import { labelDots, mmToDots } from "../../../shared/types";
+import { buildPacId, pacMono, type PacBuild } from "./pacid";
 import { blitOr, createMono, ditherLum, luminance, type Mono } from "./raster";
 import { applyVars, type Vars } from "./vars";
 
@@ -17,6 +18,8 @@ export interface DesignRender {
   mono: Mono;
   boxes: ElementBox[];
   errors: Record<string, string>;
+  /** Ergebnis je PAC-ID-Element (für die Anzeige im Eigenschaftenbereich) */
+  pac: Record<string, PacBuild>;
 }
 
 export const FONTS = ["Arial", "Arial Narrow", "Segoe UI", "Calibri", "Bahnschrift", "Verdana", "Tahoma", "Consolas", "Courier New", "Times New Roman"];
@@ -180,7 +183,7 @@ function boxMono(e: BoxElement, dpi: number): Mono {
   return m;
 }
 
-export async function elementMono(e: DesignElement, dpi: number): Promise<Mono> {
+export async function elementMono(e: Exclude<DesignElement, PacElement>, dpi: number): Promise<Mono> {
   switch (e.type) {
     case "box":
       return boxMono(e, dpi);
@@ -207,15 +210,35 @@ export function resolveElement(e: DesignElement, vars?: Vars): { el: DesignEleme
   return { el: e, missing: [] };
 }
 
-export async function renderDesign(elements: DesignElement[], p: PrinterConfig, vars?: Vars): Promise<DesignRender> {
+const cleanError = (err: unknown) => String((err as Error)?.message ?? err).replace(/^bwipp\.\w+#?\d*:\s*/, "");
+
+export async function renderDesign(elements: DesignElement[], p: PrinterConfig, pacSettings: PacSettings, vars?: Vars): Promise<DesignRender> {
   const L = labelDots(p);
   const mono = createMono(L.w, L.h);
   const boxes: ElementBox[] = [];
   const errors: Record<string, string> = {};
+  const pac: Record<string, PacBuild> = {};
   for (const orig of elements) {
     const { el: e, missing } = resolveElement(orig, vars);
     const x = mmToDots(e.x, p.dpi);
     const y = mmToDots(e.y, p.dpi);
+    if (e.type === "pacid") {
+      const b = (pac[e.id] = buildPacId(e, pacSettings, vars));
+      let size = { w: mmToDots(10, p.dpi), h: mmToDots(10, p.dpi) };
+      try {
+        if (b.errors.length) throw new Error(b.errors.join(" · "));
+        if (b.empty) size = { w: mmToDots(3, p.dpi), h: mmToDots(3, p.dpi) };
+        else {
+          const m = pacMono(e, b.url);
+          blitOr(mono, m, x, y);
+          size = m;
+        }
+      } catch (err) {
+        errors[e.id] = cleanError(err);
+      }
+      boxes.push({ id: e.id, x, y, w: size.w, h: size.h });
+      continue;
+    }
     if (missing.length) errors[e.id] = `Unbekannte Variable: ${missing.map((m) => `{{${m}}}`).join(", ")}`;
     if ((e.type === "text" && !e.text.trim()) || (e.type === "barcode" && !e.data.trim())) {
       // leerer Wert in dieser Zeile → Element auslassen
@@ -227,11 +250,11 @@ export async function renderDesign(elements: DesignElement[], p: PrinterConfig, 
       blitOr(mono, m, x, y);
       boxes.push({ id: e.id, x, y, w: m.w, h: m.h });
     } catch (err) {
-      errors[e.id] = String((err as Error)?.message ?? err).replace(/^bwipp\.\w+#?\d*:\s*/, "");
+      errors[e.id] = cleanError(err);
       boxes.push({ id: e.id, x, y, w: mmToDots(10, p.dpi), h: mmToDots(10, p.dpi) });
     }
   }
-  return { mono, boxes, errors };
+  return { mono, boxes, errors, pac };
 }
 
 let counter = 0;
@@ -246,6 +269,8 @@ export function newElement(type: DesignElement["type"], extra: Partial<DesignEle
       return { ...base, type, symbology: "code128", data: "12345678", module: 2, height: 10, showText: true, ...(extra as object) };
     case "box":
       return { ...base, type, width: 20, height: 10, thickness: 0.5, radius: 0, ...(extra as object) };
+    case "pacid":
+      return { ...base, type, symbology: "qrcode", module: 3, marker: "bottom", category: "-MS", sources: {}, extra: [], ...(extra as object) };
     case "image":
       return { ...base, type, src: "", width: 20, height: 0, dither: "floyd", threshold: 128, ...(extra as object) } as ImageElement;
   }

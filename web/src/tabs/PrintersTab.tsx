@@ -1,8 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
-import type { PrinterConfig, ServerInfo } from "../../../shared/types";
+import type { PacSettings, PrinterConfig, ServerInfo } from "../../../shared/types";
 import { DEFAULT_PORT, labelDots, newPrinter } from "../../../shared/types";
 import { api } from "../api";
 import { Field, Icon, Num, Segmented, toast } from "../components/ui";
+import { PacSettingsForm } from "../components/PacSettingsForm";
 import { testLabel } from "../lib/zpl";
 
 const PRESETS: [number, number, string][] = [
@@ -20,6 +21,10 @@ export function PrintersTab(props: {
   printers: PrinterConfig[];
   info: ServerInfo | null;
   activeId: string | null;
+  pacSettings: PacSettings;
+  /** true = Bereich „PAC-ID“ statt eines Druckers anzeigen */
+  showPac: boolean;
+  onShowPac: (v: boolean) => void;
   onChanged: (selectId?: string) => void;
   onSelect: (id: string) => void;
 }) {
@@ -76,6 +81,7 @@ export function PrintersTab(props: {
     const p = from ? { ...from, id: crypto.randomUUID(), name: from.name + " (Kopie)" } : newPrinter();
     setEditId(p.id);
     setDraft(p);
+    props.onShowPac(false);
   }
 
   async function probe() {
@@ -177,7 +183,13 @@ export function PrintersTab(props: {
         )}
         <ul>
           {[...props.printers, ...(isNew ? [draft!] : [])].map((p) => (
-            <li class={p.id === editId ? "sel" : ""} onClick={() => setEditId(p.id)}>
+            <li
+              class={p.id === editId && !props.showPac ? "sel" : ""}
+              onClick={() => {
+                setEditId(p.id);
+                props.onShowPac(false);
+              }}
+            >
               <div class="pl-name">
                 {p.name}
                 {p.id === props.activeId && <span class="badge">aktiv</span>}
@@ -188,6 +200,15 @@ export function PrintersTab(props: {
             </li>
           ))}
         </ul>
+        <div class="list-head">
+          <h3>Weitere Einstellungen</h3>
+        </div>
+        <ul>
+          <li class={props.showPac ? "sel" : ""} onClick={() => props.onShowPac(true)}>
+            <div class="pl-name">PAC-ID</div>
+            <div class="muted small">{props.pacSettings.issuer || "noch keine Domain eingetragen"}</div>
+          </li>
+        </ul>
         {props.info && (
           <p class="muted small data-file" title={props.info.dataFile}>
             Gespeichert in: {props.info.dataFile}
@@ -196,7 +217,11 @@ export function PrintersTab(props: {
         )}
       </aside>
 
-      <section class="pane printer-edit">
+      {/* bleibt eingehängt, damit ungespeicherte Eingaben beim Wechsel erhalten bleiben */}
+      <section class="pane printer-edit" hidden={!props.showPac}>
+        <PacSettingsForm settings={props.pacSettings} readonly={ro} onSaved={() => props.onChanged()} />
+      </section>
+      <section class="pane printer-edit" hidden={props.showPac}>
         {!draft ? (
           <p class="muted pad">Drucker links auswählen oder neu anlegen.</p>
         ) : (

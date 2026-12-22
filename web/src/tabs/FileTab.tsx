@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { PrinterConfig } from "../../../shared/types";
 import { api, pref, setPref } from "../api";
 import { CropView } from "../components/CropView";
-import { Field, Icon, MonoCanvas, Num, Segmented, toast } from "../components/ui";
+import { download, Field, Icon, MonoCanvas, MoreMenu, Num, Segmented, toast } from "../components/ui";
 import { autoCrop, defaultLayout, overview, renderLabelGray, type Gray, type LayoutOptions, type Placement } from "../lib/layout";
 import { ditherLum, type DitherOptions, type Mono } from "../lib/raster";
 import { isZpl, loadSource, type Rect, type Source } from "../lib/sources";
@@ -151,9 +151,23 @@ export function FileTab(props: { printer: PrinterConfig | null; onZpl: (text: st
     }
   }
 
+  const zplName = () => (source?.name ?? "etikett").replace(/\.\w+$/, "") + ".zpl";
+
+  async function saveZpl() {
+    try {
+      const name = zplName();
+      download(name, await makeZpl());
+      toast(`„${name}“ erstellt, nichts gedruckt`, "ok");
+    } catch (e: any) {
+      toast(e.message, "err");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function showZpl() {
     try {
-      props.onZpl(await makeZpl(), (source?.name ?? "etikett").replace(/\.\w+$/, "") + ".zpl");
+      props.onZpl(await makeZpl(), zplName());
     } catch (e: any) {
       toast(e.message, "err");
     } finally {
@@ -347,7 +361,7 @@ export function FileTab(props: { printer: PrinterConfig | null; onZpl: (text: st
             )}
           </div>
           {!p ? (
-            <p class="muted">Bitte zuerst oben einen Drucker wählen oder unter „Drucker“ anlegen.</p>
+            <p class="muted">Bitte zuerst oben einen Drucker wählen oder unter „Einstellungen“ anlegen.</p>
           ) : (
             <MonoCanvas mono={source ? mono : null} class="preview" />
           )}
@@ -365,6 +379,7 @@ export function FileTab(props: { printer: PrinterConfig | null; onZpl: (text: st
           <button class="btn ghost icon" disabled={!p || !source || !pages.length || !!busy} onClick={showZpl} title="Erzeugten ZPL-Code ansehen / speichern">
             <Icon name="code" />
           </button>
+          <MoreMenu disabled={!p || !source || !pages.length || !!busy} items={[{ label: "Als ZPL-Datei speichern statt drucken", onClick: saveZpl }]} />
         </div>
       </aside>
     </div>

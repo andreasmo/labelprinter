@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { defaultPacSettings } from "../../shared/pacid";
 import type { ServerInfo, Settings } from "../../shared/types";
 import { api, pref, setPref } from "./api";
 import { Icon, Toaster, toast } from "./components/ui";
@@ -13,8 +14,10 @@ const TABS: { id: Tab; label: string; icon: "file" | "pen" | "code" | "cog" }[] 
   { id: "file", label: "Datei drucken", icon: "file" },
   { id: "designer", label: "Designer", icon: "pen" },
   { id: "zpl", label: "ZPL", icon: "code" },
-  { id: "printers", label: "Drucker", icon: "cog" },
+  { id: "printers", label: "Einstellungen", icon: "cog" },
 ];
+
+const noPac = defaultPacSettings(); // bis die Einstellungen geladen sind
 
 export function App() {
   const [info, setInfo] = useState<ServerInfo | null>(null);
@@ -23,6 +26,7 @@ export function App() {
   const [tab, setTabRaw] = useState<Tab>(() => pref("tab", "file"));
   const [activeId, setActiveIdRaw] = useState<string | null>(() => pref("printer", null));
   const [zpl, setZpl] = useState({ text: "", name: "" });
+  const [showPac, setShowPac] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const setTab = (t: Tab) => {
@@ -137,7 +141,17 @@ export function App() {
         </div>
         <div hidden={tab !== "designer"} class="tab-page">
           {tab === "designer" && (
-            <DesignerTab printer={printer} templates={settings?.templates ?? []} readonly={!!info?.readonly} onTemplatesChanged={() => reload()} />
+            <DesignerTab
+              printer={printer}
+              templates={settings?.templates ?? []}
+              pacSettings={settings?.pacId ?? noPac}
+              readonly={!!info?.readonly}
+              onTemplatesChanged={() => reload()}
+              onOpenPacSettings={() => {
+                setShowPac(true);
+                setTab("printers");
+              }}
+            />
           )}
         </div>
         <div hidden={tab !== "zpl"} class="tab-page">
@@ -149,6 +163,9 @@ export function App() {
               printers={printers}
               info={info}
               activeId={printer?.id ?? null}
+              pacSettings={settings.pacId}
+              showPac={showPac}
+              onShowPac={setShowPac}
               onChanged={(id) => reload(id)}
               onSelect={(id) => {
                 setActiveId(id);

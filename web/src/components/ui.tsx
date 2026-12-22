@@ -127,6 +127,46 @@ export function Num(props: {
   );
 }
 
+/** Unauffälliges „…“-Menü für selten gebrauchte Aktionen, klappt nach oben auf. */
+export function MoreMenu(props: { disabled?: boolean; items: { label: string; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div class="more-menu" ref={ref}>
+      <button type="button" class="btn ghost icon" disabled={props.disabled} title="Weitere Aktionen" aria-label="Weitere Aktionen" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="dots" />
+      </button>
+      {open && !props.disabled && (
+        <div class="more-items">
+          {props.items.map((i) => (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                i.onClick();
+              }}
+            >
+              {i.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Icon(props: { name: keyof typeof ICONS; size?: number }) {
   const s = props.size ?? 18;
   return (
@@ -207,6 +247,14 @@ const ICONS = {
       <path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14" />
     </>
   ),
+  qr: (
+    <>
+      <rect x="4" y="4" width="6" height="6" />
+      <rect x="14" y="4" width="6" height="6" />
+      <rect x="4" y="14" width="6" height="6" />
+      <path d="M14 14h2v2M20 14v2M14 20h2M20 20h-1v-1" />
+    </>
+  ),
   square: <rect x="4" y="4" width="16" height="16" rx="1" />,
   image: (
     <>
@@ -219,6 +267,13 @@ const ICONS = {
     <>
       <rect x="9" y="9" width="12" height="12" rx="2" />
       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </>
+  ),
+  dots: (
+    <>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
     </>
   ),
   up: <path d="m18 15-6-6-6 6" />,
@@ -321,6 +376,11 @@ export function MonoCanvas(props: { mono: Mono | null; class?: string; maxScale?
       )}
     </div>
   );
+}
+
+/** Dateiname ohne Zeichen, die Windows nicht erlaubt. */
+export function safeFileName(name: string) {
+  return name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").replace(/[. ]+$/, "").trim() || "etikett";
 }
 
 export function download(name: string, text: string) {
