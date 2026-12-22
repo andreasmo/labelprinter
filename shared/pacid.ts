@@ -54,15 +54,33 @@ export const WELL_KNOWN_KEYS: { key: string; label: string }[] = [
   { key: "V", label: "Version" },
 ];
 
-/** Aktueller Stand der Startwerte. Neue Startwerte: Nummer erhöhen und in ADDED_NAMES eintragen. */
-const REV = 2;
+/** Aktueller Stand der Startwerte. Neue Startwerte: Nummer erhöhen und in ADDED_NAMES bzw. ADDED_CATEGORIES eintragen. */
+const REV = 3;
 const ADDED_NAMES: { rev: number; key: string; names: string[] }[] = [
-  { rev: 2, key: "240", names: ["TestMedium"] },
-  { rev: 2, key: "21", names: ["TestMediumStock"] },
+  { rev: 3, key: "-MS/240", names: ["TestMedium"] },
+  { rev: 3, key: "-MS/21", names: ["TestMediumStock"] },
+  { rev: 3, key: "-XSP/7300", names: ["StoragePlace"] },
+  { rev: 3, key: "-XPS/7300", names: ["PreparedSample"] },
+  { rev: 3, key: "-MD/7300", names: ["Resource"] },
 ];
+/** Mitgelieferte eigene Kategorien (keine PAC-CAT-Standardkategorien), lassen sich ändern und löschen */
+const ADDED_CATEGORIES: { rev: number; category: PacCategory }[] = [
+  { rev: 3, category: { key: "-XSP", name: "Lagerplatz", segments: [seg("7300", "Lagerplatz", true)] } },
+  { rev: 3, category: { key: "-XPS", name: "Probenset", segments: [seg("7300", "Probenset", true)] } },
+];
+
+function upgradeCategories(categories: PacCategory[], from: number): PacCategory[] {
+  const added = ADDED_CATEGORIES.filter((a) => a.rev > from && !categories.some((c) => c.key === a.category.key));
+  return [...categories, ...added.map((a) => structuredClone(a.category))];
+}
 
 /** Ergänzt Startwerte, die nach dem gespeicherten Stand dazugekommen sind; später Gelöschtes kommt nicht zurück. */
 function upgradeNames(columnNames: Record<string, string[]>, from: number) {
+  if (from === 2) {
+    // 0.4.1 hatte diese Namen für alle Kategorien eingetragen, sie gelten aber nur für -MS
+    for (const [key, name] of [["240", "TestMedium"], ["21", "TestMediumStock"]])
+      if (columnNames[key]) columnNames[key] = columnNames[key].filter((n) => n !== name);
+  }
   for (const a of ADDED_NAMES) {
     if (a.rev <= from) continue;
     const have = columnNames[a.key] ?? [];
@@ -77,7 +95,7 @@ export function defaultPacSettings(): PacSettings {
     rev: REV,
     issuer: "",
     uppercase: true,
-    categories: [],
+    categories: upgradeCategories([], 1),
     columnNames: upgradeNames({
       "240": ["Produktnummer", "Artikelnummer", "Artikel-Nr", "Artikel", "Materialnummer", "Material-Nr", "Modell", "Produkt", "Material"],
       "10": ["Charge", "Chargennummer", "Chargen-Nr", "Batch", "Lot"],
@@ -137,6 +155,7 @@ export function sanitizePacSettings(raw: any): PacSettings {
     return { key, name: text(c?.name, 100) || key, segments };
   });
 
+  const rev = Number(raw.rev) || 1;
   let columnNames = def.columnNames;
   if (raw.columnNames && typeof raw.columnNames === "object") {
     columnNames = {};
@@ -145,7 +164,7 @@ export function sanitizePacSettings(raw: any): PacSettings {
       const [cat, seg] = key.includes("/") ? key.split("/", 2) : [null, key];
       if (SEGMENT_KEY_RE.test(seg) && (cat === null || CATEGORY_KEY_RE.test(cat))) columnNames[key] = list(names, 50).map((n) => text(n, 200)).filter(Boolean);
     }
-    upgradeNames(columnNames, Number(raw.rev) || 1);
+    upgradeNames(columnNames, rev);
   }
-  return { rev: REV, issuer: normalizeIssuer(text(raw.issuer, 300)), uppercase: raw.uppercase !== false, categories, columnNames };
+  return { rev: REV, issuer: normalizeIssuer(text(raw.issuer, 300)), uppercase: raw.uppercase !== false, categories: upgradeCategories(categories, rev), columnNames };
 }

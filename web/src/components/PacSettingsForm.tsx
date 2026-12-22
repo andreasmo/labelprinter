@@ -83,7 +83,7 @@ export function PacSettingsForm(props: { settings: PacSettings; readonly: boolea
       <div class="card">
         <h3>Automatische Spaltenzuordnung</h3>
         <p class="hint">
-          Heißt eine Spalte wie einer dieser Namen, wird sie dem Segment zugeordnet. Der Schlüssel selbst als Spaltenname („240“ oder „PAC-240“) geht immer. Der erste Treffer gewinnt, Groß- und Kleinschreibung ist egal.
+          Heißt eine Spalte wie einer dieser Namen, wird sie dem Segment zugeordnet. Der Schlüssel selbst als Spaltenname („240“ oder „PAC-240“) geht immer. Der erste Treffer gewinnt, Groß- und Kleinschreibung ist egal. Einträge wie „-MD/7300“ gelten nur für diese Kategorie.
         </p>
         <div class="pac-names">
           {[...labels].map(([key, l]) => (

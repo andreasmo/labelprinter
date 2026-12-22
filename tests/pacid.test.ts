@@ -99,15 +99,15 @@ test("Skalieren und Drehen", () => {
 });
 
 test("Spaltennamen je Kategorie haben Vorrang", () => {
-  const s = sanitizePacSettings({ ...settings(), columnNames: { "-MD/REF": ["Resource"], REF: ["Platz"], "x/y/z": ["nein"], "MD/REF": ["nein"] } });
+  const s = sanitizePacSettings({ ...settings(), rev: 99, columnNames: { "-MD/REF": ["Resource"], REF: ["Platz"], "x/y/z": ["nein"], "MD/REF": ["nein"] } });
   expect(Object.keys(s.columnNames)).toEqual(["-MD/REF", "REF"]);
   expect(autoColumn("-MD", "REF", "REF", ["Platz", "resource"], s)).toBe("resource");
   expect(autoColumn("-MS", "REF", "REF", ["Platz", "resource"], s)).toBe("Platz");
 });
 
 test("Pflichtsegment einer Standardkategorie bewusst weglassen", () => {
-  const e = el({ sources: { "240": { mode: "off" } }, extra: [{ key: "REF", source: { mode: "column", value: "Resource" } }] });
-  const r = buildPacId(e, settings(), { Resource: "R1" });
+  const e = el({ sources: { "240": { mode: "off" } }, extra: [{ key: "REF", source: { mode: "column", value: "Anlage" } }] });
+  const r = buildPacId(e, settings(), { Anlage: "R1" });
   expect(r.url).toBe("HTTPS://PAC.METTORIUS.COM/-MD/REF:R1");
   expect(r.warnings[0]).toContain("laut PAC-CAT Pflicht");
 });
@@ -115,7 +115,26 @@ test("Pflichtsegment einer Standardkategorie bewusst weglassen", () => {
 test("Neue Startwerte kommen genau einmal in alte Einstellungen", () => {
   const old: any = { issuer: "A.DE", columnNames: { "240": ["Rohstoff"], "21": [] } };
   const up = sanitizePacSettings(old);
-  expect(up.columnNames).toEqual({ "240": ["Rohstoff", "TestMedium"], "21": ["TestMediumStock"] });
-  up.columnNames["21"] = [];
-  expect(sanitizePacSettings(up).columnNames["21"]).toEqual([]);
+  expect(up.columnNames).toMatchObject({ "240": ["Rohstoff"], "21": [], "-MS/240": ["TestMedium"], "-MS/21": ["TestMediumStock"], "-MD/7300": ["Resource"] });
+  expect(up.categories.map((c) => c.key)).toEqual(["-XSP", "-XPS"]);
+  up.categories = [];
+  up.columnNames["-MS/21"] = [];
+  expect(sanitizePacSettings(up)).toMatchObject({ categories: [], columnNames: { "-MS/21": [] } });
+  // Stand 0.4.1: nur die neueren Startwerte kommen dazu, eine selbst angelegte Kategorie bleibt
+  const own = { key: "-XSP", name: "Regal", segments: [{ key: "REG", label: "Regal", required: true }] };
+  const v2 = sanitizePacSettings({ rev: 2, categories: [own], columnNames: { "21": ["SN", "TestMediumStock"] } });
+  expect(v2.categories.map((c) => c.name)).toEqual(["Regal", "Probenset"]);
+  expect(v2.columnNames["21"]).toEqual(["SN"]);
+});
+
+test("Mitgelieferte Zuordnungen: TestMedium, StoragePlace, PreparedSample, Resource", () => {
+  const vars = { TestMedium: "M1", TestMediumStock: "S1", StoragePlace: "L-01", PreparedSample: "P9", Resource: "R7" };
+  const id = (p: Partial<PacElement>) => buildPacId(el(p), settings(), vars);
+  expect(id({ category: "-MS" }).url).toEndWith("/-MS/240:M1/21:S1");
+  expect(id({ category: "-XSP" }).url).toEndWith("/-XSP/7300:L-01");
+  expect(id({ category: "-XPS" }).url).toEndWith("/-XPS/7300:P9");
+  expect(id({ category: "-MD" }).errors[0]).toContain("Modellcode (240)");
+  expect(id({ category: "-MD", sources: { "240": { mode: "off" } } }).url).toEndWith("/-MD/7300:R7");
+  // in 0.4.1 von Hand angelegtes Zusatzsegment darf nicht als doppelt gelten
+  expect(id({ category: "-MD", sources: { "240": { mode: "off" } }, extra: [{ key: "7300", source: { mode: "auto" } }] })).toMatchObject({ errors: [], url: "HTTPS://PAC.METTORIUS.COM/-MD/7300:R7" });
 });

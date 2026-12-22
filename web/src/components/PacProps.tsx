@@ -1,7 +1,7 @@
 import type { PacElement, PacSettings, PacSource } from "../../../shared/types";
 import { WELL_KNOWN_KEYS } from "../../../shared/pacid";
 import type { ElementBox } from "../lib/designer";
-import { allCategories, autoColumn, type PacBuild } from "../lib/pacid";
+import { allCategories, autoColumn, categorySegments, type PacBuild } from "../lib/pacid";
 import { Field, Icon, Num, Segmented } from "./ui";
 
 const AUTO: PacSource = { mode: "auto" };
@@ -79,7 +79,7 @@ export function PacProps(props: {
           {settings.categories.length > 0 && <optgroup label="Eigene">{cats.slice(std).map(option)}</optgroup>}
         </select>
       </Field>
-      {cat?.segments.map((d) => (
+      {cat && categorySegments(cat, settings, e.extra).map((d) => (
         <div class="pac-seg" key={`${cat.key}/${d.key}`}>
           <span>
             {d.label}

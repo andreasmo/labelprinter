@@ -1,7 +1,7 @@
 // PAC-ID aus Zeilendaten bauen und als 2D-Code mit PAC-Markierung rastern. DOM-frei, damit testbar.
 import bwipjs from "bwip-js/browser";
 import { SEGMENT_KEY_RE, STANDARD_CATEGORIES } from "../../../shared/pacid";
-import type { PacCategory, PacElement, PacSettings, PacSource } from "../../../shared/types";
+import type { PacCategory, PacElement, PacSegmentDef, PacSettings, PacSource } from "../../../shared/types";
 import { blitOr, createMono, type Mono } from "./raster";
 import { applyVars, type Vars } from "./vars";
 
@@ -16,6 +16,19 @@ export interface PacBuild {
 
 export function allCategories(s: PacSettings): PacCategory[] {
   return [...STANDARD_CATEGORIES, ...s.categories];
+}
+
+/**
+ * Segmente einer Kategorie. Standardkategorien bekommen zusätzlich die Segmente, für die in den Einstellungen
+ * Spaltennamen je Kategorie gepflegt sind („-MD/7300“), sofern sie nicht schon von Hand am Element hängen.
+ */
+export function categorySegments(cat: PacCategory, s: PacSettings, extra: PacElement["extra"]): PacSegmentDef[] {
+  if (!STANDARD_CATEGORIES.includes(cat)) return cat.segments;
+  const added = Object.entries(s.columnNames)
+    .filter(([k, names]) => k.startsWith(`${cat.key}/`) && names.length)
+    .map(([k, names]): PacSegmentDef => ({ key: k.slice(cat.key.length + 1), label: names[0], required: false }))
+    .filter((d) => ![...cat.segments, ...extra].some((x) => x.key === d.key));
+  return [...cat.segments, ...added];
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -53,7 +66,7 @@ export function buildPacId(e: PacElement, s: PacSettings, vars: Vars = {}): PacB
 
   const columns = Object.keys(vars).filter((k) => !k.startsWith("_"));
   const segments = [
-    ...cat.segments.map((d) => ({ ...d, source: e.sources[d.key] ?? ({ mode: "auto" } as PacSource) })),
+    ...categorySegments(cat, s, e.extra).map((d) => ({ ...d, source: e.sources[d.key] ?? ({ mode: "auto" } as PacSource) })),
     ...e.extra.map((x) => ({ key: x.key, label: x.key, required: false, source: x.source })),
   ];
   const seen = new Set<string>();

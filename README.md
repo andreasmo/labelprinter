@@ -91,7 +91,7 @@ Die Einstellungen liegen im Volume `/data`. Mit `ZPL_READONLY=1` können Nutzer 
 
 **PAC-ID (Designer → „PAC-ID“)**
 - Erzeugt pro Zeile einen QR- oder DataMatrix-Code nach dem [PAC-ID-Standard](https://labfreed.org/building-blocks/pac-id/) von LabFREED, zum Beispiel `HTTPS://PAC.FIRMA.DE/-MS/240:4711/10:A1`.
-- Einmalig unter **Einstellungen → PAC-ID** pflegen: Domain des Ausstellers, Spaltennamen für die automatische Zuordnung und bei Bedarf eigene Kategorien. Die Standardkategorien aus [PAC-CAT](https://github.com/ApiniLabs/PAC-CAT) sind eingebaut.
+- Einmalig unter **Einstellungen → PAC-ID** pflegen: Domain des Ausstellers, Spaltennamen für die automatische Zuordnung und bei Bedarf eigene Kategorien. Die Standardkategorien aus [PAC-CAT](https://github.com/ApiniLabs/PAC-CAT) sind eingebaut. Als eigene Kategorien sind Lagerplatz (`-XSP`) und Probenset (`-XPS`) vorbelegt, sie lassen sich ändern und löschen.
 - **Zuordnung per Konvention:** Eine Spalte passt zu einem Segment, wenn sie wie dessen Schlüssel (`240`, `PAC-240`), wie einer der gepflegten Spaltennamen (gemeinsam oder je Kategorie) oder wie die Bezeichnung heißt. Am Element lässt sich jedes Segment auch fest einer Spalte oder einem Text (mit `{{Variablen}}`) zuordnen oder weglassen.
 - Fehlt ein Pflichtsegment, wird nichts gedruckt. Bei Standardkategorien lässt es sich bewusst auf „Weglassen“ stellen. Leere optionale Segmente entfallen, die Vorschau weist darauf hin.
 - Sonderzeichen in Werten werden URL-kodiert. Großschreibung ist voreingestellt, weil der QR-Code dadurch kleiner wird.
